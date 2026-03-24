@@ -1,0 +1,10 @@
+16:35:56 **** Incremental Build of configuration UVCL for project NUCLEO-N657X0-resnet ****
+make -j22 all 
+arm-none-eabi-size  NUCLEO-N657X0-resnet.elf 
+   text	   data	    bss	    dec	    hex	filename
+ 111636	    620	  27776	 140032	  22300	NUCLEO-N657X0-resnet.elf
+Finished building: default.size.stdout
+ 
+
+16:35:57 Build Finished. 0 errors, 0 warnings. (took 1s.126ms)
+

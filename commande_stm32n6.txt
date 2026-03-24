@@ -1,0 +1,8 @@
+Signer un fichier pour pouvoir le flasher:
+"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_SigningTool_CLI.exe" -bin test_npu_bis_FSBL.bin -o trusted.bin -dump trusted.bin -nk -of 0x80000000 -t fsbl -hv 2.3 -align
+
+Passer d'un modèle tflite à stm32:
+stedgeai.exe --model lenet5.tflite --target stm32n6 --st-neural-art --output ./test
+
+Transformer les poids bin en hex:
+C:\ST\STM32CubeIDE_1.19.0\STM32CubeIDE\plugins\com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.13.3.rel1.win32_1.0.0.202411081344\tools\bin\arm-none-eabi-objcopy -I binary network_atonbuf.xSPI2.bin --change-addresses 0x71000000 -O ihex network_data.hex

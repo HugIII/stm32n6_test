@@ -1,0 +1,1219 @@
+/**
+  ******************************************************************************
+  * @file    network.c
+  * @author  AST Embedded Analytics Research Platform
+  * @date    2026-03-17T17:01:21+0100
+  * @brief   AI Tool Automatic Code Generator for Embedded NN computing
+  ******************************************************************************
+  * @attention
+  *
+  * Copyright (c) 2026 STMicroelectronics.
+  * All rights reserved.
+  *
+  * This software is licensed under terms that can be found in the LICENSE file
+  * in the root directory of this software component.
+  * If no LICENSE file comes with this software, it is provided AS-IS.
+  ******************************************************************************
+  */
+
+#include "ai_lite_inspect.h"
+#include "ai_platform_interface.h"
+#include "layers.h"
+#include "core_convert.h"
+#include "network.h"
+#include "network_details.h"
+#include "network_data.h"
+#include "stai_events.h"
+
+#include "lite_operators.h"
+
+#include "ai_lite_inspect.h"
+/*****************************************************************************/
+#define STAI_INTERNAL_API_MAJOR               (1)
+#define STAI_INTERNAL_API_MINOR               (0)
+#define STAI_INTERNAL_API_MICRO               (0)
+
+#define STAI_MAGIC                            (0xB1C00100)
+
+/*****************************************************************************/
+#define _STAI_CONCAT_ARG(a, b)     a ## b
+#define STAI_CONCAT(a, b)         _STAI_CONCAT_ARG(a, b)
+
+/*!  STAI_CAST SECTION                       *********************************/
+#define STAI_CAST(type, expr) \
+  ((type)(expr))
+
+
+/*****************************************************************************/
+#define STAI_SIZE(_size) \
+  ((stai_size)(_size))
+
+/*****************************************************************************/
+#define STAI_INIT_BUFFER(_flags, _size, _address) \
+  { \
+    .size = (_size), \
+    .address = (uintptr_t)(_address), \
+    .flags = (_flags), \
+  }
+
+#define STAI_INIT_TENSOR(_name, _flags, _fmt, _size_bytes, _shape, _scale, _zeropoint) \
+  { \
+    .size_bytes = (_size_bytes), \
+    .flags = (_flags), \
+    .format = (stai_format)(_fmt), \
+    .shape = STAI_PACK(_shape), \
+    .scale = STAI_PACK(_scale), \
+    .zeropoint = STAI_PACK(_zeropoint), \
+    .name = (_name) \
+  }
+
+#define STAI_INIT_ARRAY(_size, _ptr) \
+  { .size = STAI_SIZE(_size), .data = STAI_PACK(_ptr) }
+
+
+#define STAI_CAST_ARRAY(_type, _size, _ptr) \
+  { .size = STAI_SIZE(_size), .data = (_type)STAI_PACK(_ptr) }
+
+
+#define STAI_DECLARE_ARRAY(_type, _size, ...) \
+  { .size = STAI_SIZE(_size), .data = (_type[_size]) { STAI_PACK(__VA_ARGS__) } }
+
+
+#define STAI_EMPTY_ARRAY() \
+  { .size = 0, .data = NULL }
+
+
+#define STAI_INIT_VERSION(_major, _minor, _micro) \
+  { .major = (_major), .minor = (_minor), .micro = (_micro), .reserved = 0x0 }
+
+/*****************************************************************************/
+/**  Getters and setters  **/
+
+#define STAI_GET_ARRAY_SIZE(nd_array) \
+  (nd_array.size)
+
+
+#define STAI_GET_ARRAY_ELEM(nd_array, pos) \
+  (nd_array.data[(pos)])
+
+#define _STAI_SET_ERROR(net_ctx, cond, value, exit) { \
+  if (!(net_ctx)) { return STAI_ERROR_NETWORK_INVALID_CONTEXT_HANDLE; } \
+  if (((uintptr_t)net_ctx) & (_STAI_CONTEXT_ALIGNMENT-1)) { return STAI_ERROR_NETWORK_INVALID_CONTEXT_ALIGNMENT; } \
+  if (((value) >= STAI_ERROR_GENERIC) && (cond)) { \
+    if ((net_ctx)->_return_code == STAI_SUCCESS) { \
+      (net_ctx)->_return_code = (value); \
+    } \
+    return (exit); \
+  } \
+}
+
+/*****************************************************************************/
+/* TODO REMOVE THESE TWO MACROS */
+#define STAI_EVENT_NODE_START_CB
+#define STAI_EVENT_NODE_STOP_CB
+
+#ifdef STAI_EVENT_NODE_START_CB
+#ifndef _STAI_NETWORK_EVENT_NODE_START_CB
+  #define _STAI_NETWORK_EVENT_NODE_START_CB(_node_id, _buffers_size, ...) \
+  if (net_ctx->_callback) { \
+    const stai_event_node_start_stop _start_event = { \
+      .node_id=(_node_id), \
+      .buffers={ \
+        .size=(_buffers_size), \
+        .data=(stai_ptr const*)(const stai_ptr[_buffers_size])STAI_PACK(__VA_ARGS__) \
+      } \
+    }; \
+    net_ctx->_callback(net_ctx->_callback_cookie, STAI_EVENT_NODE_START, (const void*)&_start_event); \
+  }
+#endif
+#else
+  #define _STAI_NETWORK_EVENT_NODE_START_CB(_node_id, _buffers_size, ...) \
+    do { /* _STAI_NETWORK_EVENT_NODE_START_CB() */ } while(0);
+#endif      /* STAI_EVENT_NODE_START_CB */
+
+#ifdef STAI_EVENT_NODE_STOP_CB
+#ifndef _STAI_NETWORK_EVENT_NODE_STOP_CB
+  #define _STAI_NETWORK_EVENT_NODE_STOP_CB(_node_id, _buffers_size, ...) \
+  if (net_ctx->_callback) { \
+    const stai_event_node_start_stop _stop_event = { \
+      .node_id=(_node_id), \
+      .buffers={ \
+        .size=(_buffers_size), \
+        .data=(stai_ptr const*)(stai_ptr[_buffers_size])STAI_PACK(__VA_ARGS__) \
+      } \
+    }; \
+    net_ctx->_callback(net_ctx->_callback_cookie, STAI_EVENT_NODE_STOP, (const void*)&_stop_event); \
+  }
+#endif
+#else
+  #define _STAI_NETWORK_EVENT_NODE_STOP_CB(_node_id, _buffers_size, ...) \
+    do { /* _STAI_NETWORK_EVENT_NODE_STOP_CB() */ } while(0);
+#endif      /* STAI_EVENT_NODE_STOP_CB */
+
+
+/*****************************************************************************/
+#define _STAI_NETWORK_MODEL_SIGNATURE     "0xd78bef0486af87eba5bf38c2ea86d215"
+#define _STAI_NETWORK_DATETIME            "2026-03-17T17:01:21+0100"
+#define _STAI_NETWORK_COMPILE_DATETIME    __DATE__ " " __TIME__
+
+#define _STAI_CONTEXT_ALIGNMENT        STAI_NETWORK_CONTEXT_ALIGNMENT
+
+/*****************************************************************************/
+#define g_network_activations_1     (NULL)
+
+
+
+
+#if defined(HAVE_NETWORK_INFO)
+/*****************************************************************************/
+static const stai_network_info g_network_info = {
+  .model_signature = _STAI_NETWORK_MODEL_SIGNATURE,
+  .c_compile_datetime = _STAI_NETWORK_COMPILE_DATETIME,
+  .c_model_name = STAI_NETWORK_MODEL_NAME,
+  .c_model_datetime = _STAI_NETWORK_DATETIME,
+  .c_model_signature = 0x0,
+  .runtime_version = STAI_INIT_VERSION(11, 0, 0),
+  .tool_version = STAI_INIT_VERSION(3, 0, 0),
+  .api_version = STAI_INIT_VERSION(1, 0, 0),
+  .n_macc = STAI_NETWORK_MACC_NUM,
+  .n_nodes = STAI_NETWORK_NODES_NUM,
+  .flags = STAI_NETWORK_FLAGS,
+  .n_inputs = STAI_NETWORK_IN_NUM,
+  .n_outputs = STAI_NETWORK_OUT_NUM,
+  .n_activations = STAI_NETWORK_ACTIVATIONS_NUM,
+  .n_weights = STAI_NETWORK_WEIGHTS_NUM,
+  .n_states = STAI_NETWORK_STATES_NUM,
+  .inputs = (stai_tensor[STAI_NETWORK_IN_NUM]) {
+    STAI_INIT_TENSOR(
+      STAI_NETWORK_IN_1_NAME,
+      STAI_NETWORK_IN_1_FLAGS,
+      STAI_NETWORK_IN_1_FORMAT,
+      STAI_NETWORK_IN_1_SIZE_BYTES,
+      STAI_DECLARE_ARRAY(int32_t, 4, 1, 28, 28, 1),
+      STAI_DECLARE_ARRAY(float, 1, 0.003921568859368563f),
+      STAI_DECLARE_ARRAY(int16_t, 1, -128)),
+    },
+    .outputs = (stai_tensor[STAI_NETWORK_OUT_NUM]) {
+    STAI_INIT_TENSOR(
+      STAI_NETWORK_OUT_1_NAME,
+      STAI_NETWORK_OUT_1_FLAGS,
+      STAI_NETWORK_OUT_1_FORMAT,
+      STAI_NETWORK_OUT_1_SIZE_BYTES,
+      STAI_DECLARE_ARRAY(int32_t, 2, 1, 10),
+      STAI_DECLARE_ARRAY(float, 1, 0.00390625f),
+      STAI_DECLARE_ARRAY(int16_t, 1, -128)),
+    },
+  .activations = (stai_tensor[STAI_NETWORK_ACTIVATIONS_NUM]) {
+    STAI_INIT_TENSOR(
+      (NULL),
+      STAI_NETWORK_ACTIVATION_1_FLAGS,
+      STAI_FORMAT_U8,
+      STAI_NETWORK_ACTIVATION_1_SIZE_BYTES,
+      STAI_DECLARE_ARRAY(int32_t, 1, 1952),
+      STAI_EMPTY_ARRAY(),
+      STAI_EMPTY_ARRAY()),
+    },
+  .weights = (stai_tensor[STAI_NETWORK_WEIGHTS_NUM]) {
+    STAI_INIT_TENSOR(
+      (NULL),
+      STAI_NETWORK_WEIGHT_1_FLAGS,
+      STAI_FORMAT_U8,
+      STAI_NETWORK_WEIGHT_1_SIZE_BYTES,
+      STAI_DECLARE_ARRAY(int32_t, 1, 45136),
+      STAI_EMPTY_ARRAY(),
+      STAI_EMPTY_ARRAY()),
+    },
+
+  .states = NULL
+};
+#endif
+
+#define _STAI_CONTEXT_ACQUIRE(_net_ctx, _net_handle) \
+  _stai_network_context* _net_ctx = (_stai_network_context*)(_net_handle); \
+  STAI_ASSERT(_net_ctx != NULL) \
+  _STAI_SET_ERROR(_net_ctx, _net_ctx->_magic != STAI_MAGIC, \
+                  STAI_ERROR_NETWORK_INVALID_CONTEXT_HANDLE, _net_ctx->_return_code)
+
+
+/*****************************************************************************/
+static
+void _stai_network_check(_stai_network_context* net_ctx)
+{
+  stai_size idx;
+
+// Check activations status
+  for (idx=0; idx<STAI_NETWORK_ACTIVATIONS_NUM; idx++) {
+    if (net_ctx->_activations[idx] == NULL) break;
+  }
+  net_ctx->_flags |= (idx == STAI_NETWORK_ACTIVATIONS_NUM) ? STAI_FLAG_ACTIVATIONS : STAI_FLAG_NONE;
+// Check inputs status
+  for (idx=0; idx<STAI_NETWORK_IN_NUM; idx++) {
+    if (net_ctx->_inputs[idx] == NULL) break;
+  }
+  net_ctx->_flags |= (idx == STAI_NETWORK_IN_NUM) ? STAI_FLAG_INPUTS : STAI_FLAG_NONE;
+
+  // Check outputs status
+  for (idx=0; idx<STAI_NETWORK_OUT_NUM; idx++) {
+    if (net_ctx->_outputs[idx] == NULL) break;
+  }
+  net_ctx->_flags |= (idx == STAI_NETWORK_OUT_NUM) ? STAI_FLAG_OUTPUTS : STAI_FLAG_NONE;
+
+// Check weights status
+  for (idx=0; idx<STAI_NETWORK_WEIGHTS_NUM; idx++) {
+    if (net_ctx->_weights[idx] == NULL) break;
+  }
+  net_ctx->_flags |= (idx == STAI_NETWORK_WEIGHTS_NUM) ? STAI_FLAG_WEIGHTS : STAI_FLAG_NONE;
+STAI_PRINT("  [_stai_network_check] flags: 0x%08x\n", net_ctx->_flags)
+}
+
+
+/*****************************************************************************/
+STAI_API_ENTRY
+stai_return_code stai_network_init(
+  stai_network* network)
+{
+  /* Memory where to store internal context is provided by applications as a raw byte buffer */
+  _stai_network_context* net_ctx = (_stai_network_context*)(network);
+  net_ctx->_return_code = STAI_SUCCESS;
+  STAI_PRINT("[Entering Network Init] network(%p) context_size(%d)\n", net_ctx, (int32_t)sizeof(_stai_network_context))
+
+  _STAI_SET_ERROR(net_ctx, STAI_NETWORK_CONTEXT_SIZE != sizeof(_stai_network_context),
+                 STAI_ERROR_NETWORK_INVALID_CONTEXT_SIZE, net_ctx->_return_code)
+
+  {
+    const _stai_network_context _network_context = {
+      ._magic = STAI_MAGIC,
+      ._signature = STAI_NETWORK_MODEL_SIGNATURE,
+      ._flags = STAI_NETWORK_FLAGS,
+      ._return_code = STAI_SUCCESS,
+      ._callback = NULL,
+      ._callback_cookie = NULL,
+      ._activations = {
+      (stai_ptr)g_network_activations_1
+      },
+      ._weights = {
+      (stai_ptr)g_network_weights_array
+      },
+      ._inputs = {
+    NULL},
+      ._outputs = {
+    NULL},
+    };
+
+    // Deep copy of internal context to opaque buffer provided by app
+    *net_ctx = _network_context;
+
+    _stai_network_check(net_ctx);
+  }
+
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_deinit(
+  stai_network* network)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+
+  /*  Reset flags to initial state  */
+  net_ctx->_flags = STAI_NETWORK_FLAGS;
+  return net_ctx->_return_code;
+}
+
+/*****************************************************************************/
+
+
+
+/* Int quant #0 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(serving_default_keras_tensor_810_output_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.003921568859368563f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #1 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(conv2d_0_output_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.009995202533900738f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #2 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(conv2d_0_weights_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 6,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.0025984374806284904f, 0.00246180547401309f, 0.003355618566274643f, 0.0027967821806669235f, 0.002476755529642105f, 0.002963583217933774f),
+    AI_PACK_INTQ_ZP(0, 0, 0, 0, 0, 0)))
+
+/* Int quant #3 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(conv2d_0_scratch1_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.009995202533900738f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #4 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(conv2d_2_output_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.029258932918310165f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #5 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(conv2d_2_weights_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 16,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.0016498166369274259f, 0.0023993090726435184f, 0.002667039167135954f, 0.0019922808278352022f, 0.0022977953776717186f, 0.002307217102497816f, 0.0022691551130264997f, 0.002575488528236747f, 0.0020568459294736385f, 0.0028653733897954226f, 0.0016834004782140255f, 0.002583086024969816f, 0.0033887026365846395f, 0.0019148571882396936f, 0.003488350659608841f, 0.002300536260008812f),
+    AI_PACK_INTQ_ZP(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
+
+/* Int quant #6 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(conv2d_2_scratch1_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.029258932918310165f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #7 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(gemm_5_output_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.03463149815797806f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #8 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(gemm_5_weights_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 120,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.002752668224275112f, 0.002203324344009161f, 0.0017404822865501046f, 0.0019984315149486065f, 0.0024654280859977007f, 0.0027920829597860575f, 0.0028125515673309565f, 0.0015188169199973345f, 0.002649403177201748f, 0.0029154985677450895f, 0.002510620979592204f, 0.0013550329022109509f, 0.0028897617012262344f, 0.0033733248710632324f, 0.002421743469312787f, 0.002230690559372306f, 0.0022735032252967358f, 0.0025204066187143326f, 0.0029313010163605213f, 0.002273659221827984f, 0.002512290608137846f, 0.001262296224012971f, 0.0012404466979205608f, 0.0036248948890715837f, 0.0014359017368406057f, 0.002766042947769165f, 0.0014705872163176537f, 0.0032159420661628246f, 0.003141686785966158f, 0.0022167826537042856f, 0.0023387286346405745f, 0.002260897308588028f, 0.002404905157163739f, 0.00193273916374892f, 0.0011490823235362768f, 0.002478745300322771f, 0.0020070220343768597f, 0.002526315161958337f, 0.002805419033393264f, 0.002188350073993206f, 0.0037840635050088167f, 0.003161189379170537f, 0.0020840130746364594f, 0.0024057654663920403f, 0.0021887922193855047f, 0.002482363022863865f, 0.0011916992953047156f, 0.002831856021657586f, 0.002904641442000866f, 0.0028449511155486107f, 0.0025209016166627407f, 0.0027074154932051897f, 0.0022128871642053127f, 0.002003305358812213f, 0.0010967529378831387f, 0.0027316275518387556f, 0.0029899997171014547f, 0.0028968066908419132f, 0.0017654371913522482f, 0.002996888244524598f, 0.0010401096660643816f, 0.001781140104867518f, 0.0023723661433905363f, 0.0022072866559028625f, 0.002175156259909272f, 0.0036071897484362125f, 0.003422047710046172f, 0.0016454557189717889f, 0.0027528232894837856f, 0.00298814894631505f, 0.0030192688573151827f, 0.0023648240603506565f, 0.0033695464953780174f, 0.002233912469819188f, 0.0024310380686074495f, 0.00226681400090456f, 0.0024276012554764748f, 0.0015092885587364435f, 0.0027389104943722486f, 0.0025012085679918528f, 0.003641601884737611f, 0.0020065121352672577f, 0.0025667089503258467f, 0.0027609514072537422f, 0.0020875532645732164f, 0.0025744757149368525f, 0.001380587462335825f, 0.0010800380259752274f, 0.0022968719713389874f, 0.00225844350643456f, 0.0028594774194061756f, 0.0018172160489484668f, 0.002584266010671854f, 0.0024961011949926615f, 0.002779205096885562f, 0.0018307395512238145f, 0.0027331600431352854f, 0.002366963541135192f, 0.0022012179251760244f, 0.002177988411858678f, 0.002212217776104808f, 0.0015858507249504328f, 0.0034523559734225273f, 0.002273454098030925f, 0.002589845098555088f, 0.0026674093678593636f, 0.002888990333303809f, 0.0026838674675673246f, 0.0022281468845903873f, 0.0012212381698191166f, 0.0031181180384010077f, 0.003191758645698428f, 0.0023233231622725725f, 0.002711603883653879f, 0.002852856880053878f, 0.0014181280275806785f, 0.0022927471436560154f, 0.00233097025193274f, 0.0013070013374090195f, 0.002259680535644293f),
+    AI_PACK_INTQ_ZP(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
+
+/* Int quant #9 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(gemm_6_output_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.06005389243364334f),
+    AI_PACK_INTQ_ZP(-128)))
+
+/* Int quant #10 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(gemm_6_weights_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 84,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.0024027144536376f, 0.002078084973618388f, 0.0026399297639727592f, 0.002655346179381013f, 0.002027102280408144f, 0.0016399378655478358f, 0.0030200923793017864f, 0.0027211697306483984f, 0.002200581133365631f, 0.0025049359537661076f, 0.0024514906108379364f, 0.0018167641246691346f, 0.0023574349470436573f, 0.002494818065315485f, 0.0026420140638947487f, 0.00223478302359581f, 0.002308209426701069f, 0.002561521716415882f, 0.002115563489496708f, 0.001541529200039804f, 0.0015990801621228456f, 0.002271219389513135f, 0.0021151630207896233f, 0.002880697837099433f, 0.002559932181611657f, 0.002293009078130126f, 0.002053366508334875f, 0.002151177264750004f, 0.0019589210860431194f, 0.0022809223737567663f, 0.0031888182274997234f, 0.00259259226731956f, 0.0027223913930356503f, 0.0025073159486055374f, 0.0024061608128249645f, 0.002518255263566971f, 0.0017065249849110842f, 0.0020532088819891214f, 0.0023953868076205254f, 0.0027252347208559513f, 0.0015419847331941128f, 0.0027701836079359055f, 0.002261882647871971f, 0.004367079585790634f, 0.002578894840553403f, 0.0019571655429899693f, 0.0027955074328929186f, 0.002360587241128087f, 0.002175397239625454f, 0.0033948069903999567f, 0.0025511858984827995f, 0.003453074721619487f, 0.0023032003082334995f, 0.0021439034026116133f, 0.0027570391539484262f, 0.0030418105889111757f, 0.002252227393910289f, 0.0028702262789011f, 0.0015782351838424802f, 0.002577556297183037f, 0.0020697596482932568f, 0.003186281770467758f, 0.002452520653605461f, 0.0031264268327504396f, 0.0025753010995686054f, 0.002856300910934806f, 0.0026036701165139675f, 0.003235578304156661f, 0.0022771141957491636f, 0.002406882820650935f, 0.002411340596154332f, 0.0023225124459713697f, 0.0032237546984106302f, 0.002491551451385021f, 0.0019158668583258986f, 0.0024311060551553965f, 0.0023833292070776224f, 0.0027238656766712666f, 0.00246693124063313f, 0.002683871192857623f, 0.002638941863551736f, 0.0021489602513611317f, 0.0023482879623770714f, 0.003196929581463337f),
+    AI_PACK_INTQ_ZP(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
+
+/* Int quant #11 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(gemm_7_output_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 1,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.22018049657344818f),
+    AI_PACK_INTQ_ZP(0)))
+
+/* Int quant #12 */
+AI_INTQ_INFO_LIST_OBJ_DECLARE(gemm_7_weights_array_intq, AI_STATIC,
+  AI_BUFFER_META_FLAG_SCALE_FLOAT|AI_BUFFER_META_FLAG_ZEROPOINT_S8, 10,
+  AI_PACK_INTQ_INFO(
+    AI_PACK_INTQ_SCALE(0.0031842950265854597f, 0.0028506445232778788f, 0.002995082875713706f, 0.0028872648254036903f, 0.003054476110264659f, 0.003729745512828231f, 0.003224753774702549f, 0.003749273484572768f, 0.002768556587398052f, 0.0032228603959083557f),
+    AI_PACK_INTQ_ZP(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
+
+
+
+/* Array#0 */
+AI_ARRAY_OBJ_DECLARE(
+  serving_default_keras_tensor_810_output_array, AI_ARRAY_FORMAT_S8|AI_FMT_FLAG_IS_IO,
+  NULL, NULL, 784, AI_STATIC)
+
+/* Array#1 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_0_output_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 864, AI_STATIC)
+
+/* Array#2 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_0_weights_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 150, AI_STATIC)
+
+/* Array#3 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_0_bias_array, AI_ARRAY_FORMAT_S32,
+  NULL, NULL, 6, AI_STATIC)
+
+/* Array#4 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_0_scratch0_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 176, AI_STATIC)
+
+/* Array#5 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_0_scratch1_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 288, AI_STATIC)
+
+/* Array#6 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_2_output_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 256, AI_STATIC)
+
+/* Array#7 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_2_weights_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 2400, AI_STATIC)
+
+/* Array#8 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_2_bias_array, AI_ARRAY_FORMAT_S32,
+  NULL, NULL, 16, AI_STATIC)
+
+/* Array#9 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_2_scratch0_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 768, AI_STATIC)
+
+/* Array#10 */
+AI_ARRAY_OBJ_DECLARE(
+  conv2d_2_scratch1_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 256, AI_STATIC)
+
+/* Array#11 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_5_output_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 120, AI_STATIC)
+
+/* Array#12 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_5_weights_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 30720, AI_STATIC)
+
+/* Array#13 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_5_bias_array, AI_ARRAY_FORMAT_S32,
+  NULL, NULL, 120, AI_STATIC)
+
+/* Array#14 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_5_scratch0_array, AI_ARRAY_FORMAT_S16,
+  NULL, NULL, 720, AI_STATIC)
+
+/* Array#15 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_6_output_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 84, AI_STATIC)
+
+/* Array#16 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_6_weights_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 10080, AI_STATIC)
+
+/* Array#17 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_6_bias_array, AI_ARRAY_FORMAT_S32,
+  NULL, NULL, 84, AI_STATIC)
+
+/* Array#18 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_6_scratch0_array, AI_ARRAY_FORMAT_S16,
+  NULL, NULL, 504, AI_STATIC)
+
+/* Array#19 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_7_output_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 10, AI_STATIC)
+
+/* Array#20 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_7_weights_array, AI_ARRAY_FORMAT_S8,
+  NULL, NULL, 840, AI_STATIC)
+
+/* Array#21 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_7_bias_array, AI_ARRAY_FORMAT_S32,
+  NULL, NULL, 10, AI_STATIC)
+
+/* Array#22 */
+AI_ARRAY_OBJ_DECLARE(
+  gemm_7_scratch0_array, AI_ARRAY_FORMAT_S16,
+  NULL, NULL, 60, AI_STATIC)
+
+
+
+/* Tensor #0 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_0_bias, AI_STATIC,
+  0, 0x0,
+  AI_SHAPE_INIT(4, 1, 6, 1, 1), AI_STRIDE_INIT(4, 4, 4, 24, 24),
+  1, &conv2d_0_bias_array, NULL)
+
+/* Tensor #1 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_0_output, AI_STATIC,
+  1, 0x1,
+  AI_SHAPE_INIT(4, 1, 6, 12, 12), AI_STRIDE_INIT(4, 1, 1, 6, 72),
+  1, &conv2d_0_output_array, &conv2d_0_output_array_intq)
+
+/* Tensor #2 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_0_scratch0, AI_STATIC,
+  2, 0x0,
+  AI_SHAPE_INIT(4, 1, 176, 1, 1), AI_STRIDE_INIT(4, 1, 1, 176, 176),
+  1, &conv2d_0_scratch0_array, NULL)
+
+/* Tensor #3 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_0_scratch1, AI_STATIC,
+  3, 0x1,
+  AI_SHAPE_INIT(4, 1, 6, 24, 2), AI_STRIDE_INIT(4, 1, 1, 6, 144),
+  1, &conv2d_0_scratch1_array, &conv2d_0_scratch1_array_intq)
+
+/* Tensor #4 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_0_weights, AI_STATIC,
+  4, 0x1,
+  AI_SHAPE_INIT(4, 1, 5, 5, 6), AI_STRIDE_INIT(4, 1, 1, 6, 30),
+  1, &conv2d_0_weights_array, &conv2d_0_weights_array_intq)
+
+/* Tensor #5 */
+AI_TENSOR_OBJ_DECLARE(
+  serving_default_keras_tensor_810_output, AI_STATIC,
+  25, 0x1,
+  AI_SHAPE_INIT(4, 1, 1, 28, 28), AI_STRIDE_INIT(4, 1, 1, 1, 28),
+  1, &serving_default_keras_tensor_810_output_array, &serving_default_keras_tensor_810_output_array_intq)
+
+/* Tensor #6 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_2_bias, AI_STATIC,
+  5, 0x0,
+  AI_SHAPE_INIT(4, 1, 16, 1, 1), AI_STRIDE_INIT(4, 4, 4, 64, 64),
+  1, &conv2d_2_bias_array, NULL)
+
+/* Tensor #7 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_2_output, AI_STATIC,
+  6, 0x1,
+  AI_SHAPE_INIT(4, 1, 16, 4, 4), AI_STRIDE_INIT(4, 1, 1, 16, 64),
+  1, &conv2d_2_output_array, &conv2d_2_output_array_intq)
+
+/* Tensor #8 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_2_scratch0, AI_STATIC,
+  8, 0x0,
+  AI_SHAPE_INIT(4, 1, 768, 1, 1), AI_STRIDE_INIT(4, 1, 1, 768, 768),
+  1, &conv2d_2_scratch0_array, NULL)
+
+/* Tensor #9 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_2_scratch1, AI_STATIC,
+  9, 0x1,
+  AI_SHAPE_INIT(4, 1, 16, 8, 2), AI_STRIDE_INIT(4, 1, 1, 16, 128),
+  1, &conv2d_2_scratch1_array, &conv2d_2_scratch1_array_intq)
+
+/* Tensor #10 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_2_weights, AI_STATIC,
+  10, 0x1,
+  AI_SHAPE_INIT(4, 6, 5, 5, 16), AI_STRIDE_INIT(4, 1, 6, 96, 480),
+  1, &conv2d_2_weights_array, &conv2d_2_weights_array_intq)
+
+/* Tensor #11 */
+AI_TENSOR_OBJ_DECLARE(
+  conv2d_2_output0, AI_STATIC,
+  7, 0x1,
+  AI_SHAPE_INIT(4, 1, 256, 1, 1), AI_STRIDE_INIT(4, 1, 1, 256, 256),
+  1, &conv2d_2_output_array, &conv2d_2_output_array_intq)
+
+/* Tensor #12 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_5_bias, AI_STATIC,
+  11, 0x0,
+  AI_SHAPE_INIT(4, 1, 120, 1, 1), AI_STRIDE_INIT(4, 4, 4, 480, 480),
+  1, &gemm_5_bias_array, NULL)
+
+/* Tensor #13 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_5_output, AI_STATIC,
+  12, 0x1,
+  AI_SHAPE_INIT(4, 1, 120, 1, 1), AI_STRIDE_INIT(4, 1, 1, 120, 120),
+  1, &gemm_5_output_array, &gemm_5_output_array_intq)
+
+/* Tensor #14 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_5_scratch0, AI_STATIC,
+  13, 0x0,
+  AI_SHAPE_INIT(4, 1, 720, 1, 1), AI_STRIDE_INIT(4, 2, 2, 1440, 1440),
+  1, &gemm_5_scratch0_array, NULL)
+
+/* Tensor #15 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_5_weights, AI_STATIC,
+  14, 0x1,
+  AI_SHAPE_INIT(4, 256, 120, 1, 1), AI_STRIDE_INIT(4, 1, 256, 30720, 30720),
+  1, &gemm_5_weights_array, &gemm_5_weights_array_intq)
+
+/* Tensor #16 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_6_bias, AI_STATIC,
+  15, 0x0,
+  AI_SHAPE_INIT(4, 1, 84, 1, 1), AI_STRIDE_INIT(4, 4, 4, 336, 336),
+  1, &gemm_6_bias_array, NULL)
+
+/* Tensor #17 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_6_output, AI_STATIC,
+  16, 0x1,
+  AI_SHAPE_INIT(4, 1, 84, 1, 1), AI_STRIDE_INIT(4, 1, 1, 84, 84),
+  1, &gemm_6_output_array, &gemm_6_output_array_intq)
+
+/* Tensor #18 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_6_scratch0, AI_STATIC,
+  17, 0x0,
+  AI_SHAPE_INIT(4, 1, 504, 1, 1), AI_STRIDE_INIT(4, 2, 2, 1008, 1008),
+  1, &gemm_6_scratch0_array, NULL)
+
+/* Tensor #19 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_6_weights, AI_STATIC,
+  18, 0x1,
+  AI_SHAPE_INIT(4, 120, 84, 1, 1), AI_STRIDE_INIT(4, 1, 120, 10080, 10080),
+  1, &gemm_6_weights_array, &gemm_6_weights_array_intq)
+
+/* Tensor #20 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_7_bias, AI_STATIC,
+  19, 0x0,
+  AI_SHAPE_INIT(4, 1, 10, 1, 1), AI_STRIDE_INIT(4, 4, 4, 40, 40),
+  1, &gemm_7_bias_array, NULL)
+
+/* Tensor #21 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_7_output, AI_STATIC,
+  20, 0x1,
+  AI_SHAPE_INIT(4, 1, 10, 1, 1), AI_STRIDE_INIT(4, 1, 1, 10, 10),
+  1, &gemm_7_output_array, &gemm_7_output_array_intq)
+
+/* Tensor #22 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_7_scratch0, AI_STATIC,
+  21, 0x0,
+  AI_SHAPE_INIT(4, 1, 60, 1, 1), AI_STRIDE_INIT(4, 2, 2, 120, 120),
+  1, &gemm_7_scratch0_array, NULL)
+
+/* Tensor #23 */
+AI_TENSOR_OBJ_DECLARE(
+  gemm_7_weights, AI_STATIC,
+  22, 0x1,
+  AI_SHAPE_INIT(4, 84, 10, 1, 1), AI_STRIDE_INIT(4, 1, 84, 840, 840),
+  1, &gemm_7_weights_array, &gemm_7_weights_array_intq)
+
+
+AI_TENSOR_CHAIN_OBJ_DECLARE(
+  conv2d_0_chain, AI_STATIC_CONST, 4,
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &serving_default_keras_tensor_810_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &conv2d_0_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 3, &conv2d_0_weights, &conv2d_0_bias, NULL),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 2, &conv2d_0_scratch0, &conv2d_0_scratch1)
+)
+
+AI_LAYER_OBJ_DECLARE(
+  conv2d_0_layer, 1,
+  OPTIMIZED_CONV2D_TYPE, 0x0, NULL,
+  conv2d_nl_pool, forward_conv2d_sssa8_ch_nl_pool,
+  &conv2d_0_chain,
+  NULL, &conv2d_0_layer, AI_STATIC, 
+  .groups = 1, 
+  .filter_stride = AI_SHAPE_2D_INIT(1, 1), 
+  .dilation = AI_SHAPE_2D_INIT(1, 1), 
+  .filter_pad = AI_SHAPE_INIT(4, 0, 0, 0, 0), 
+  .pool_size = AI_SHAPE_2D_INIT(2, 2), 
+  .pool_stride = AI_SHAPE_2D_INIT(2, 2), 
+  .pool_pad = AI_SHAPE_INIT(4, 0, 0, 0, 0), 
+  .pool_func = AI_HANDLE_PTR(pool_func_ap_array_integer_INT8), 
+  .in_ch_format = AI_LAYER_FORMAT_CHANNEL_LAST_VALID, 
+  .out_ch_format = AI_LAYER_FORMAT_CHANNEL_LAST_VALID, 
+)
+
+AI_TENSOR_CHAIN_OBJ_DECLARE(
+  conv2d_2_chain, AI_STATIC_CONST, 4,
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &conv2d_0_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &conv2d_2_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 3, &conv2d_2_weights, &conv2d_2_bias, NULL),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 2, &conv2d_2_scratch0, &conv2d_2_scratch1)
+)
+
+AI_LAYER_OBJ_DECLARE(
+  conv2d_2_layer, 3,
+  OPTIMIZED_CONV2D_TYPE, 0x0, NULL,
+  conv2d_nl_pool, forward_conv2d_sssa8_ch_nl_pool,
+  &conv2d_2_chain,
+  NULL, &conv2d_2_layer, AI_STATIC, 
+  .groups = 1, 
+  .filter_stride = AI_SHAPE_2D_INIT(1, 1), 
+  .dilation = AI_SHAPE_2D_INIT(1, 1), 
+  .filter_pad = AI_SHAPE_INIT(4, 0, 0, 0, 0), 
+  .pool_size = AI_SHAPE_2D_INIT(2, 2), 
+  .pool_stride = AI_SHAPE_2D_INIT(2, 2), 
+  .pool_pad = AI_SHAPE_INIT(4, 0, 0, 0, 0), 
+  .pool_func = AI_HANDLE_PTR(pool_func_ap_array_integer_INT8), 
+  .in_ch_format = AI_LAYER_FORMAT_CHANNEL_LAST_VALID, 
+  .out_ch_format = AI_LAYER_FORMAT_CHANNEL_LAST_VALID, 
+)
+
+AI_TENSOR_CHAIN_OBJ_DECLARE(
+  gemm_5_chain, AI_STATIC_CONST, 4,
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &conv2d_2_output0),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_5_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 2, &gemm_5_weights, &gemm_5_bias),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_5_scratch0)
+)
+
+AI_LAYER_OBJ_DECLARE(
+  gemm_5_layer, 5,
+  DENSE_TYPE, 0x0, NULL,
+  dense, forward_dense_integer_SSSA_ch,
+  &gemm_5_chain,
+  NULL, &gemm_5_layer, AI_STATIC, 
+)
+
+AI_TENSOR_CHAIN_OBJ_DECLARE(
+  gemm_6_chain, AI_STATIC_CONST, 4,
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_5_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_6_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 2, &gemm_6_weights, &gemm_6_bias),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_6_scratch0)
+)
+
+AI_LAYER_OBJ_DECLARE(
+  gemm_6_layer, 6,
+  DENSE_TYPE, 0x0, NULL,
+  dense, forward_dense_integer_SSSA_ch,
+  &gemm_6_chain,
+  NULL, &gemm_6_layer, AI_STATIC, 
+)
+
+AI_TENSOR_CHAIN_OBJ_DECLARE(
+  gemm_7_chain, AI_STATIC_CONST, 4,
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_6_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_7_output),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 2, &gemm_7_weights, &gemm_7_bias),
+  AI_TENSOR_LIST_OBJ_INIT(AI_FLAG_NONE, 1, &gemm_7_scratch0)
+)
+
+AI_LAYER_OBJ_DECLARE(
+  gemm_7_layer, 7,
+  DENSE_TYPE, 0x0, NULL,
+  dense, forward_dense_integer_SSSA_ch,
+  &gemm_7_chain,
+  NULL, &gemm_7_layer, AI_STATIC, 
+)
+/**  Hybrid layers declarations section  *************************************/
+void forward_lite_conv2d_0(_stai_network_context* net_ctx)
+{
+  serving_default_keras_tensor_810_output_array.data = AI_PTR(net_ctx->_inputs[0] + 0);
+  serving_default_keras_tensor_810_output_array.data_start = AI_PTR(net_ctx->_inputs[0] + 0);
+  conv2d_0_weights_array.data = AI_PTR(net_ctx->_weights[0] + 0);
+  conv2d_0_weights_array.data_start = AI_PTR(net_ctx->_weights[0] + 0);
+  conv2d_0_bias_array.data = AI_PTR(net_ctx->_weights[0] + 152);
+  conv2d_0_bias_array.data_start = AI_PTR(net_ctx->_weights[0] + 152);
+  conv2d_0_scratch0_array.data = AI_PTR(net_ctx->_activations[0] + 1112);
+  conv2d_0_scratch0_array.data_start = AI_PTR(net_ctx->_activations[0] + 1112);
+  conv2d_0_scratch1_array.data = AI_PTR(net_ctx->_activations[0] + 1288);
+  conv2d_0_scratch1_array.data_start = AI_PTR(net_ctx->_activations[0] + 1288);
+  conv2d_0_output_array.data = AI_PTR(net_ctx->_activations[0] + 64);
+  conv2d_0_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 64);
+  _STAI_NETWORK_EVENT_NODE_START_CB(1, 1, { serving_default_keras_tensor_810_output.data->data});
+  forward_conv2d_sssa8_ch_nl_pool(&conv2d_0_layer);
+  _STAI_NETWORK_EVENT_NODE_STOP_CB(1, 1, { conv2d_0_output.data->data});
+}
+void forward_lite_conv2d_2(_stai_network_context* net_ctx)
+{
+  conv2d_0_output_array.data = AI_PTR(net_ctx->_activations[0] + 64);
+  conv2d_0_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 64);
+  conv2d_2_weights_array.data = AI_PTR(net_ctx->_weights[0] + 176);
+  conv2d_2_weights_array.data_start = AI_PTR(net_ctx->_weights[0] + 176);
+  conv2d_2_bias_array.data = AI_PTR(net_ctx->_weights[0] + 2576);
+  conv2d_2_bias_array.data_start = AI_PTR(net_ctx->_weights[0] + 2576);
+  conv2d_2_scratch0_array.data = AI_PTR(net_ctx->_activations[0] + 928);
+  conv2d_2_scratch0_array.data_start = AI_PTR(net_ctx->_activations[0] + 928);
+  conv2d_2_scratch1_array.data = AI_PTR(net_ctx->_activations[0] + 1696);
+  conv2d_2_scratch1_array.data_start = AI_PTR(net_ctx->_activations[0] + 1696);
+  conv2d_2_output_array.data = AI_PTR(net_ctx->_activations[0] + 0);
+  conv2d_2_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 0);
+  _STAI_NETWORK_EVENT_NODE_START_CB(3, 1, { conv2d_0_output.data->data});
+  forward_conv2d_sssa8_ch_nl_pool(&conv2d_2_layer);
+  _STAI_NETWORK_EVENT_NODE_STOP_CB(3, 1, { conv2d_2_output.data->data});
+}
+void forward_lite_gemm_5(_stai_network_context* net_ctx)
+{
+  conv2d_2_output_array.data = AI_PTR(net_ctx->_activations[0] + 0);
+  conv2d_2_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 0);
+  gemm_5_weights_array.data = AI_PTR(net_ctx->_weights[0] + 2640);
+  gemm_5_weights_array.data_start = AI_PTR(net_ctx->_weights[0] + 2640);
+  gemm_5_bias_array.data = AI_PTR(net_ctx->_weights[0] + 33360);
+  gemm_5_bias_array.data_start = AI_PTR(net_ctx->_weights[0] + 33360);
+  gemm_5_scratch0_array.data = AI_PTR(net_ctx->_activations[0] + 256);
+  gemm_5_scratch0_array.data_start = AI_PTR(net_ctx->_activations[0] + 256);
+  gemm_5_output_array.data = AI_PTR(net_ctx->_activations[0] + 1696);
+  gemm_5_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 1696);
+  _STAI_NETWORK_EVENT_NODE_START_CB(5, 1, { conv2d_2_output0.data->data});
+  forward_dense_integer_SSSA_ch(&gemm_5_layer);
+  _STAI_NETWORK_EVENT_NODE_STOP_CB(5, 1, { gemm_5_output.data->data});
+}
+void forward_lite_gemm_6(_stai_network_context* net_ctx)
+{
+  gemm_5_output_array.data = AI_PTR(net_ctx->_activations[0] + 1696);
+  gemm_5_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 1696);
+  gemm_6_weights_array.data = AI_PTR(net_ctx->_weights[0] + 33840);
+  gemm_6_weights_array.data_start = AI_PTR(net_ctx->_weights[0] + 33840);
+  gemm_6_bias_array.data = AI_PTR(net_ctx->_weights[0] + 43920);
+  gemm_6_bias_array.data_start = AI_PTR(net_ctx->_weights[0] + 43920);
+  gemm_6_scratch0_array.data = AI_PTR(net_ctx->_activations[0] + 0);
+  gemm_6_scratch0_array.data_start = AI_PTR(net_ctx->_activations[0] + 0);
+  gemm_6_output_array.data = AI_PTR(net_ctx->_activations[0] + 1008);
+  gemm_6_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 1008);
+  _STAI_NETWORK_EVENT_NODE_START_CB(6, 1, { gemm_5_output.data->data});
+  forward_dense_integer_SSSA_ch(&gemm_6_layer);
+  _STAI_NETWORK_EVENT_NODE_STOP_CB(6, 1, { gemm_6_output.data->data});
+}
+void forward_lite_gemm_7(_stai_network_context* net_ctx)
+{
+  gemm_6_output_array.data = AI_PTR(net_ctx->_activations[0] + 1008);
+  gemm_6_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 1008);
+  gemm_7_weights_array.data = AI_PTR(net_ctx->_weights[0] + 44256);
+  gemm_7_weights_array.data_start = AI_PTR(net_ctx->_weights[0] + 44256);
+  gemm_7_bias_array.data = AI_PTR(net_ctx->_weights[0] + 45096);
+  gemm_7_bias_array.data_start = AI_PTR(net_ctx->_weights[0] + 45096);
+  gemm_7_scratch0_array.data = AI_PTR(net_ctx->_activations[0] + 0);
+  gemm_7_scratch0_array.data_start = AI_PTR(net_ctx->_activations[0] + 0);
+  gemm_7_output_array.data = AI_PTR(net_ctx->_activations[0] + 120);
+  gemm_7_output_array.data_start = AI_PTR(net_ctx->_activations[0] + 120);
+  _STAI_NETWORK_EVENT_NODE_START_CB(7, 1, { gemm_6_output.data->data});
+  forward_dense_integer_SSSA_ch(&gemm_7_layer);
+  _STAI_NETWORK_EVENT_NODE_STOP_CB(7, 1, { gemm_7_output.data->data});
+}
+
+/*****************************************************************************/
+
+
+
+
+
+
+
+static const ai_u32 nl_8_t_in_0_shape_ch_prod_const_u32 = 10;
+STAI_API_ENTRY
+stai_return_code stai_network_run(
+  stai_network* network,
+  const stai_run_mode mode)
+{
+   STAI_UNUSED(mode)
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+
+  _STAI_SET_ERROR(net_ctx, (net_ctx->_flags & STAI_FLAG_ACTIVATIONS) != STAI_FLAG_ACTIVATIONS,
+        STAI_ERROR_NETWORK_INVALID_ACTIVATIONS_PTR, net_ctx->_return_code)
+
+  _STAI_SET_ERROR(net_ctx, (net_ctx->_flags & STAI_FLAG_INPUTS) != STAI_FLAG_INPUTS,
+                  STAI_ERROR_NETWORK_INVALID_IN_PTR, net_ctx->_return_code)
+  _STAI_SET_ERROR(net_ctx, (net_ctx->_flags & STAI_FLAG_OUTPUTS) != STAI_FLAG_OUTPUTS,
+                  STAI_ERROR_NETWORK_INVALID_OUT_PTR, net_ctx->_return_code)
+
+  _STAI_SET_ERROR(net_ctx, (net_ctx->_flags & STAI_FLAG_WEIGHTS) != STAI_FLAG_WEIGHTS,
+                  STAI_ERROR_NETWORK_INVALID_WEIGHTS_PTR, net_ctx->_return_code)
+
+
+  /* LITE_KERNEL_SECTION BEGIN conv2d_0 */
+  {
+    
+  forward_lite_conv2d_0(net_ctx);
+  }
+  /* LITE_KERNEL_SECTION END conv2d_0 */
+  /* LITE_KERNEL_SECTION BEGIN conv2d_2 */
+  {
+    
+  forward_lite_conv2d_2(net_ctx);
+  }
+  /* LITE_KERNEL_SECTION END conv2d_2 */
+  /* LITE_KERNEL_SECTION BEGIN gemm_5 */
+  {
+    
+  forward_lite_gemm_5(net_ctx);
+  }
+  /* LITE_KERNEL_SECTION END gemm_5 */
+  /* LITE_KERNEL_SECTION BEGIN gemm_6 */
+  {
+    
+  forward_lite_gemm_6(net_ctx);
+  }
+  /* LITE_KERNEL_SECTION END gemm_6 */
+  /* LITE_KERNEL_SECTION BEGIN gemm_7 */
+  {
+    
+  forward_lite_gemm_7(net_ctx);
+  }
+  /* LITE_KERNEL_SECTION END gemm_7 */
+  /* LITE_KERNEL_SECTION BEGIN nl_8 */
+  {
+      ai_i8* nl_8_t_out_0_ptr_s8 = (ai_i8*)(net_ctx->_outputs[0] + 0);
+    const ai_i8* nl_8_t_in_0_ptr_const_s8 = (ai_i8*)(net_ctx->_activations[0] + 120);
+    ai_i32* nl_8_t_scratch_0_ptr_s32 = (ai_i32*)(net_ctx->_activations[0] + 132);
+  
+  _STAI_NETWORK_EVENT_NODE_START_CB(8, 1, {(stai_ptr) nl_8_t_in_0_ptr_const_s8});
+    
+  forward_lite_nl_softmax_is8os8(nl_8_t_out_0_ptr_s8, nl_8_t_in_0_ptr_const_s8, nl_8_t_in_0_shape_ch_prod_const_u32, 1, 10, 1891336064, 24, -124, nl_8_t_scratch_0_ptr_s32);
+    
+  _STAI_NETWORK_EVENT_NODE_STOP_CB(8, 1, {(stai_ptr) nl_8_t_out_0_ptr_s8});
+  }
+  /* LITE_KERNEL_SECTION END nl_8 */
+  return net_ctx->_return_code;
+}
+
+/*****************************************************************************/
+/*  Getters APIs Section  */
+STAI_API_ENTRY
+stai_size stai_network_get_context_size()
+{
+  return (stai_size)STAI_NETWORK_CONTEXT_SIZE;
+}
+
+#if defined(HAVE_NETWORK_INFO)
+STAI_API_ENTRY
+stai_return_code stai_network_get_info(
+  stai_network* network,
+  stai_network_info* info)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, info==NULL, STAI_ERROR_NETWORK_INVALID_INFO, net_ctx->_return_code)
+
+  // Copy of network info struct
+  *info = g_network_info;
+
+  return STAI_SUCCESS;
+}
+#endif
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_get_activations(
+  stai_network* network, stai_ptr* activations, stai_size* n_activations)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+
+  _STAI_SET_ERROR(net_ctx, !n_activations, STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  *n_activations = STAI_NETWORK_ACTIVATIONS_NUM;
+for (stai_size idx=0; activations && (idx<STAI_NETWORK_ACTIVATIONS_NUM); idx++) {
+    // get address of the activations buffers
+    activations[idx] = net_ctx->_activations[idx];
+  }return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_get_weights(
+  stai_network* network, stai_ptr* weights, stai_size* n_weights)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, !n_weights, STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  *n_weights = STAI_NETWORK_WEIGHTS_NUM;
+for (stai_size idx=0; weights && (idx<STAI_NETWORK_WEIGHTS_NUM); idx++) {
+    // get address of the weights buffers
+    weights[idx] = net_ctx->_weights[idx];
+  }return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_get_inputs(
+  stai_network* network, stai_ptr* inputs, stai_size* n_inputs)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, !n_inputs, STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  *n_inputs = STAI_NETWORK_IN_NUM;
+  for (stai_size idx=0; inputs && (idx<STAI_NETWORK_IN_NUM); idx++) {
+    inputs[idx] = net_ctx->_inputs[idx];
+  }
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_get_outputs(
+  stai_network* network, stai_ptr* outputs, stai_size* n_outputs)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, !n_outputs, STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  *n_outputs = STAI_NETWORK_OUT_NUM;
+  for (stai_size idx=0; outputs && (idx<STAI_NETWORK_OUT_NUM); idx++) {
+    outputs[idx] = net_ctx->_outputs[idx];
+  }
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_get_error(
+  stai_network* network)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+
+  /* return 1st generated error or STAI_SUCCESS if no errors so far */
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_get_states(
+  stai_network* network, stai_ptr* states, stai_size* n_states)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, !n_states, STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  /* get the number of internals states (supporting multi-heap also for internal states) */
+  *n_states = STAI_NETWORK_STATES_NUM;
+
+  STAI_UNUSED(states)
+return net_ctx->_return_code;
+}
+
+
+/*****************************************************************************/
+/*  Setters APIs Section  */
+
+STAI_API_ENTRY
+stai_return_code stai_network_set_activations(
+  stai_network* network,
+  const stai_ptr* activations,
+  const stai_size n_activations)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+const uintptr_t _activations_alignment[] = STAI_NETWORK_ACTIVATIONS_ALIGNMENTS;
+  STAI_PRINT("  [stai_network_set_activations] network(%p) activations[%d]: %p\n\n", net_ctx, n_activations, activations)
+  _STAI_SET_ERROR(net_ctx, !activations,
+                  STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  _STAI_SET_ERROR(net_ctx, n_activations!=STAI_NETWORK_ACTIVATIONS_NUM,
+                  STAI_ERROR_NETWORK_INVALID_ACTIVATIONS_NUM, net_ctx->_return_code)
+
+  for (stai_size idx=0; activations && idx<STAI_NETWORK_ACTIVATIONS_NUM; idx++) {
+    STAI_PRINT("  activation[%d]: %p\n", idx, activations[idx])
+    _STAI_SET_ERROR(net_ctx, activations[idx]==NULL,
+                    STAI_ERROR_NETWORK_INVALID_ACTIVATIONS_PTR, net_ctx->_return_code)
+    _STAI_SET_ERROR(net_ctx, ((uintptr_t)activations[idx]) & (_activations_alignment[idx]-1),
+                    STAI_ERROR_INVALID_BUFFER_ALIGNMENT, net_ctx->_return_code)
+    net_ctx->_activations[idx] = activations[idx];
+  }
+  net_ctx->_inputs[0] = activations[0] + 328;
+
+  net_ctx->_outputs[0] = activations[0] + 0;
+_stai_network_check(net_ctx);
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_set_weights(
+  stai_network* network,
+  const stai_ptr* weights,
+  const stai_size n_weights)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+const uintptr_t _weights_alignment[] = STAI_NETWORK_WEIGHTS_ALIGNMENTS;
+  _STAI_SET_ERROR(net_ctx, !weights,
+                  STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  _STAI_SET_ERROR(net_ctx, n_weights!=STAI_NETWORK_WEIGHTS_NUM,
+                  STAI_ERROR_NETWORK_INVALID_WEIGHTS_NUM, net_ctx->_return_code)
+  for (stai_size idx=0; weights && idx<STAI_NETWORK_WEIGHTS_NUM; idx++) {
+    STAI_PRINT("  weight[%d]: %p\n", idx, weights[idx])
+    _STAI_SET_ERROR(net_ctx, weights[idx]==NULL,
+                    STAI_ERROR_NETWORK_INVALID_WEIGHTS_PTR, net_ctx->_return_code)
+    _STAI_SET_ERROR(net_ctx, ((uintptr_t)weights[idx]) & (_weights_alignment[idx]-1),
+                    STAI_ERROR_INVALID_BUFFER_ALIGNMENT, net_ctx->_return_code)
+    net_ctx->_weights[idx] = weights[idx];
+  }_stai_network_check(net_ctx);
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_set_inputs(
+  stai_network* network,
+  const stai_ptr* inputs,
+  const stai_size n_inputs)
+{
+  const uintptr_t _inputs_alignment[] = STAI_NETWORK_IN_ALIGNMENTS;
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, !inputs,
+                  STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  _STAI_SET_ERROR(net_ctx, n_inputs!=STAI_NETWORK_IN_NUM,
+                  STAI_ERROR_NETWORK_INVALID_IN_NUM, net_ctx->_return_code)
+
+  for (stai_size idx=0; inputs && idx<STAI_NETWORK_IN_NUM; idx++) {
+    STAI_PRINT("  input[%d]: %p\n", idx, inputs[idx])
+    _STAI_SET_ERROR(net_ctx, inputs[idx]==NULL,
+                    STAI_ERROR_NETWORK_INVALID_IN_PTR, net_ctx->_return_code)
+    _STAI_SET_ERROR(net_ctx, ((uintptr_t)inputs[idx]) & (_inputs_alignment[idx]-1),
+                    STAI_ERROR_INVALID_BUFFER_ALIGNMENT, net_ctx->_return_code)
+    net_ctx->_inputs[idx] = inputs[idx];
+  }
+
+  _stai_network_check(net_ctx);
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_set_outputs(
+  stai_network* network,
+  const stai_ptr* outputs,
+  const stai_size n_outputs)
+{
+  const uintptr_t _outputs_alignment[] = STAI_NETWORK_OUT_ALIGNMENTS;
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  _STAI_SET_ERROR(net_ctx, !outputs,
+                  STAI_ERROR_NETWORK_INVALID_API_ARGUMENTS, net_ctx->_return_code)
+  _STAI_SET_ERROR(net_ctx, n_outputs!=STAI_NETWORK_OUT_NUM,
+                  STAI_ERROR_NETWORK_INVALID_OUT_NUM, net_ctx->_return_code)
+
+  for (stai_size idx=0; outputs && idx<n_outputs; idx++) {
+    STAI_PRINT("  output[%d]: %p\n", idx, outputs[idx])
+    _STAI_SET_ERROR(net_ctx, outputs[idx]==NULL,
+                    STAI_ERROR_NETWORK_INVALID_OUT_PTR, net_ctx->_return_code)
+    _STAI_SET_ERROR(net_ctx, ((uintptr_t)outputs[idx]) & (_outputs_alignment[idx]-1),
+                    STAI_ERROR_INVALID_BUFFER_ALIGNMENT, net_ctx->_return_code)
+    net_ctx->_outputs[idx] = outputs[idx];
+  }
+
+  _stai_network_check(net_ctx);
+  return net_ctx->_return_code;
+}
+
+
+STAI_API_ENTRY
+stai_return_code stai_network_set_states(
+  stai_network* network,
+  const stai_ptr* states,
+  const stai_size n_states)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+
+  STAI_UNUSED(states)
+  STAI_UNUSED(n_states)
+_stai_network_check(net_ctx);
+  return net_ctx->_return_code;
+}
+
+STAI_API_ENTRY
+stai_return_code stai_network_set_callback(
+  stai_network* network, const stai_event_cb cb, void* cb_cookie)
+{
+  _STAI_CONTEXT_ACQUIRE(net_ctx, network)
+  STAI_PRINT("  set_callback %p cb %p cookie %p\n", net_ctx, cb, cb_cookie)
+  // _STAI_SET_ERROR(net_ctx, cb==NULL, STAI_ERROR_NETWORK_INVALID_CALLBACK, net_ctx->_return_code)
+  net_ctx->_callback = cb;
+  net_ctx->_callback_cookie = cb_cookie;
+  return net_ctx->_return_code;
+}
+
+#undef _STAI_SET_ERROR
+#undef _STAI_CONTEXT_ALIGNMENT
+#undef _STAI_CONTEXT_ACQUIRE
+#undef _STAI_NETWORK_EVENT_NODE_START_CB
+#undef _STAI_NETWORK_EVENT_NODE_STOP_CB
+#undef _STAI_NETWORK_MODEL_SIGNATURE
+#undef _STAI_NETWORK_DATETIME
+#undef _STAI_NETWORK_COMPILE_DATETIME
+

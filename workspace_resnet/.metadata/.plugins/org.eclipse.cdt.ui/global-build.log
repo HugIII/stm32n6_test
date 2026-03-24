@@ -1,0 +1,54 @@
+16:35:47 **** Incremental Build of configuration UVCL for project NUCLEO-N657X0-resnet ****
+make -j22 all 
+arm-none-eabi-gcc "C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c" -mcpu=cortex-m55 -std=gnu11 -g3 -DSTM32N657xx -DSTM32N6570_NUCLEO_REV -DSCR_LIB_USE_UVCL -DSCR_LIB_USE_NONE -DUVC_LIB_USE_USBX -DUX_INCLUDE_USER_DEFINE_FILE -DUSBL_PACKET_PER_MICRO_FRAME=3 -DUX_STANDALONE -DUSE_FULL_ASSERT -DUSE_FULL_LL_DRIVER -DVECT_TAB_SRAM -DLL_ATON_DUMP_DEBUG_API -DLL_ATON_PLATFORM=LL_ATON_PLAT_STM32N6 -DLL_ATON_OSAL=LL_ATON_OSAL_BARE_METAL -DLL_ATON_RT_MODE=LL_ATON_RT_ASYNC -DLL_ATON_SW_FALLBACK -DLL_ATON_DBG_BUFFER_INFO_EXCLUDED=1 -c -I../../Inc -I../../../../Middlewares/stedgeai-lib/Npu/ll_aton -I../../../../Middlewares/stedgeai-lib/Npu/Devices/STM32N6xx -I../../../../Model/NUCLEO-N657X0-Q -I../../../../STM32Cube_FW_N6/Drivers/STM32N6xx_HAL_Driver/Inc -I../../../../STM32Cube_FW_N6/Drivers/STM32N6xx_HAL_Driver/Inc/Legacy -I../../../../STM32Cube_FW_N6/Drivers/CMSIS/Device/ST/STM32N6xx/Include -I../../../../STM32Cube_FW_N6/Drivers/CMSIS/Include -I../../../../STM32Cube_FW_N6/Drivers/CMSIS/DSP/Include -I../../../../STM32Cube_FW_N6/Drivers/BSP/Components/Common -I../../../../STM32Cube_FW_N6/Drivers/BSP/STM32N6xx_Nucleo -I../../../../Middlewares/stm32-mw-camera/ISP_Library/isp/Inc -I../../../../Middlewares/stedgeai-lib/Inc -I../../../../STM32Cube_FW_N6/Utilities/lcd -I../../../../Middlewares/stm32-mw-camera -I../../../../STM32Cube_FW_N6/Drivers/BSP/Components/aps256xx -I../../../../Middlewares/stm32-mw-camera/sensors -I../../../../Middlewares/stm32-mw-camera/sensors/imx335 -I../../../../Middlewares/stm32-mw-camera/sensors/vd6g -I../../../../Middlewares/stm32-mw-camera/sensors/vd55g1 -I../../../../Middlewares/stm32-mw-camera/sensors/vd1943 -I../../../../Middlewares/stm32-mw-camera/sensors/ov5640 -I../../../../STM32Cube_FW_N6/Middlewares/ST/usbx/common/core/inc -I../../../../STM32Cube_FW_N6/Middlewares/ST/usbx/ports/generic/inc -I../../../../STM32Cube_FW_N6/Middlewares/ST/usbx/common/usbx_device_classes/inc -I../../../../STM32Cube_FW_N6/Middlewares/ST/usbx/common/usbx_stm32_device_controllers -I../../../../Middlewares/screenl/Inc -I../../../../Middlewares/screenl/ili9341 -I../../../../Middlewares/screenl/uvcl/Inc -I../../../../Middlewares/screenl/uvcl/Src -I../../../../Middlewares/screenl/uvcl/Inc/usbx -I../../../../Middlewares/screenl/uvcl/Src/usbx -Os -ffunction-sections -fdata-sections -Wall -fstack-usage -fcyclomatic-complexity -mcmse -MMD -MP -MF"Application/main.d" -MT"Application/main.o" --specs=nano.specs -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -o "Application/main.o"
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c: In function 'main':
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c:213:18: warning: format '%d' expects argument of type 'int', but argument 2 has type 'uint32_t' {aka 'long unsigned int'} [-Wformat=]
+  213 |     printf("ts0 %d \r\n", ts[0]);
+      |                 ~^        ~~~~~
+      |                  |          |
+      |                  int        uint32_t {aka long unsigned int}
+      |                 %ld
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c:214:18: warning: format '%d' expects argument of type 'int', but argument 2 has type 'uint32_t' {aka 'long unsigned int'} [-Wformat=]
+  214 |     printf("ts1 %d \r\n", ts[1]);
+      |                 ~^        ~~~~~
+      |                  |          |
+      |                  int        uint32_t {aka long unsigned int}
+      |                 %ld
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c:166:12: warning: unused variable 'pitch_nn' [-Wunused-variable]
+  166 |   uint32_t pitch_nn = 0;
+      |            ^~~~~~~~
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c: In function 'Display_NetworkOutput':
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c:412:23: warning: format '%d' expects argument of type 'int', but argument 2 has type 'uint32_t' {aka 'long unsigned int'} [-Wformat=]
+  412 |   printf("Inference: %d\r\n", cycle);
+      |                      ~^       ~~~~~
+      |                       |       |
+      |                       int     uint32_t {aka long unsigned int}
+      |                      %ld
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c: At top level:
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c:516:13: warning: 'Display_WelcomeScreen' defined but not used [-Wunused-function]
+  516 | static void Display_WelcomeScreen(void)
+      |             ^~~~~~~~~~~~~~~~~~~~~
+C:/Users/hblayes/STM32CubeIDE/workspace2_resnet/STM32N6-GettingStarted-ImageClassification-main/Application/NUCLEO-N657X0-Q/Src/main.c:462:13: warning: 'Display_init' defined but not used [-Wunused-function]
+  462 | static void Display_init(void)
+      |             ^~~~~~~~~~~~
+arm-none-eabi-gcc -o "NUCLEO-N657X0-resnet.elf" @"objects.list"  -l:NetworkRuntime1100_CM55_GCC.a -mcpu=cortex-m55 -T"C:\Users\hblayes\STM32CubeIDE\workspace2_resnet\STM32N6-GettingStarted-ImageClassification-main\Application\NUCLEO-N657X0-Q\STM32CubeIDE\STM32N657xx.ld" --specs=nosys.specs -Wl,-Map="NUCLEO-N657X0-resnet.map" -Wl,--gc-sections -static -Wl,--cmse-implib -Wl,--out-implib=./secure_nsclib.o -L../../../../Middlewares/stedgeai-lib/Lib/GCC/ARMCortexM55 -Wl,--no-warn-rwx-segments --specs=nano.specs -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -u _printf_float -Wl,--start-group -lc -lm -Wl,--end-group
+Finished building target: NUCLEO-N657X0-resnet.elf
+ 
+arm-none-eabi-size  NUCLEO-N657X0-resnet.elf 
+arm-none-eabi-objdump -h -S NUCLEO-N657X0-resnet.elf  > "NUCLEO-N657X0-resnet.list"
+arm-none-eabi-objcopy  -O binary NUCLEO-N657X0-resnet.elf  "NUCLEO-N657X0-resnet.bin"
+   text	   data	    bss	    dec	    hex	filename
+ 111636	    620	  27776	 140032	  22300	NUCLEO-N657X0-resnet.elf
+Finished building: default.size.stdout
+ 
+Finished building: NUCLEO-N657X0-resnet.bin
+ 
+Finished building: NUCLEO-N657X0-resnet.list
+ 
+16:35:56 **** Incremental Build of configuration UVCL for project NUCLEO-N657X0-resnet ****
+make -j22 all 
+arm-none-eabi-size  NUCLEO-N657X0-resnet.elf 
+   text	   data	    bss	    dec	    hex	filename
+ 111636	    620	  27776	 140032	  22300	NUCLEO-N657X0-resnet.elf
+Finished building: default.size.stdout
+ 

@@ -1,0 +1,104 @@
+2026-03-11 15:28:24,081 [INFO] Activator:176 - 
+
+
+2026-03-11 15:28:24,090 [INFO] Activator:177 - !SESSION log4j initialized
+2026-03-11 15:28:30,482 [INFO] LogOutputStream:77 - [STDOUT_REDIRECT] 
+2026-03-11 15:44:56,911 [INFO] Activator:176 - 
+
+
+2026-03-11 15:44:56,915 [INFO] Activator:177 - !SESSION log4j initialized
+2026-03-11 15:45:02,457 [INFO] LogOutputStream:77 - [STDOUT_REDIRECT] 
+2026-03-11 15:58:38,368 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "HttpClient-1-SelectorManager" java.lang.OutOfMemoryError: Java heap space
+2026-03-11 15:58:46,440 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] java.lang.OutOfMemoryError: Java heap space
+2026-03-11 15:58:46,457 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "ErrorReader" java.lang.OutOfMemoryError: Java heap space
+2026-03-11 16:32:02,191 [INFO] Activator:176 - 
+
+
+2026-03-11 16:32:02,195 [INFO] Activator:177 - !SESSION log4j initialized
+2026-03-11 16:32:07,756 [INFO] LogOutputStream:77 - [STDOUT_REDIRECT] 
+2026-03-11 16:32:58,731 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "HttpClient-1-SelectorManager" java.lang.OutOfMemoryError: Java heap space
+2026-03-11 16:47:53,550 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "Worker-17: Update Monitor" java.lang.OutOfMemoryError: Java heap space
+2026-03-11 16:48:06,073 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "Worker-20" java.lang.OutOfMemoryError: Java heap space
+2026-03-11 16:48:48,477 [INFO] Activator:176 - 
+
+
+2026-03-11 16:48:48,480 [INFO] Activator:177 - !SESSION log4j initialized
+2026-03-11 16:48:53,631 [INFO] LogOutputStream:77 - [STDOUT_REDIRECT] 
+2026-03-11 16:55:47,239 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "Serial Ports Filter" java.lang.OutOfMemoryError: Java heap space
+2026-03-11 16:55:47,243 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at com.sun.jna.platform.win32.Advapi32Util.registryGetValues(Advapi32Util.java:2265)
+2026-03-11 16:55:47,247 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at com.sun.jna.platform.win32.Advapi32Util.registryGetValues(Advapi32Util.java:2248)
+2026-03-11 16:55:47,252 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.cdt.internal.core.win32.WindowsRegistryImpl.getValues(WindowsRegistryImpl.java:138)
+2026-03-11 16:55:47,257 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.cdt.internal.core.win32.WindowsRegistryImpl.getLocalMachineValues(WindowsRegistryImpl.java:50)
+2026-03-11 16:55:47,261 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.cdt.serial.SerialPort.list(SerialPort.java:259)
+2026-03-11 16:55:47,267 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at com.st.stm32cube.ide.mpu.remote.serial.internal.SerialPortProviderWindows.run(SerialPortProviderWindows.java:110)
+2026-03-11 16:55:47,270 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at java.base/java.util.TimerThread.mainLoop(Timer.java:566)
+2026-03-11 16:55:47,273 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at java.base/java.util.TimerThread.run(Timer.java:516)
+2026-03-11 16:57:23,743 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in threjava.lang.NullPointerException: Cannot invoke "org.eclipse.swt.widgets.Shell.forceActive()" because the return value of "org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler$FatalErrorDialog.getShell()" is null
+2026-03-11 16:57:23,745 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler.handleException(IDEWorkbenchErrorHandler.java:138)
+2026-03-11 16:57:23,746 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler.lambda$0(IDEWorkbenchErrorHandler.java:111)
+2026-03-11 16:57:23,747 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.progress.UIJob$1.runInUIThread(UIJob.java:56)
+2026-03-11 16:57:23,748 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.progress.UIJob.lambda$0(UIJob.java:148)
+2026-03-11 16:57:23,749 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.RunnableLock.run(RunnableLock.java:40)
+2026-03-11 16:57:23,750 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Synchronizer.runAsyncMessages(Synchronizer.java:132)
+2026-03-11 16:57:23,751 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.runAsyncMessages(Display.java:4099)
+2026-03-11 16:57:23,752 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.readAndDispatch(Display.java:3715)
+2026-03-11 16:57:23,754 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.showStatusAdapter(WorkbenchErrorHandler.java:102)
+2026-03-11 16:57:23,757 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.lambda$0(WorkbenchErrorHandler.java:61)
+2026-03-11 16:57:23,758 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.RunnableLock.run(RunnableLock.java:40)
+2026-03-11 16:57:23,760 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Synchronizer.runAsyncMessages(Synchronizer.java:132)
+2026-03-11 16:57:23,762 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.runAsyncMessages(Display.java:4099)
+2026-03-11 16:57:23,764 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.readAndDispatch(Display.java:3715)
+2026-03-11 16:57:23,767 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.showStatusAdapter(WorkbenchErrorHandler.java:102)
+2026-03-11 16:57:23,770 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.lambda$0(WorkbenchErrorHandler.java:61)
+2026-03-11 16:57:23,772 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.handle(WorkbenchErrorHandler.java:65)
+2026-03-11 16:57:23,775 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler.handle(IDEWorkbenchErrorHandler.java:103)
+2026-03-11 16:57:23,777 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.WorkbenchErrorHandlerProxy.handle(WorkbenchErrorHandlerProxy.java:34)
+2026-03-11 16:57:23,779 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.StatusManager.handle(StatusManager.java:217)
+2026-03-11 16:57:23,781 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.StatusManager.handle(StatusManager.java:259)
+2026-03-11 16:57:23,783 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.StatusManager.handle(StatusManager.java:269)
+2026-03-11 16:57:23,785 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.application.WorkbenchAdvisor.eventLoopException(WorkbenchAdvisor.java:304)
+2026-03-11 16:57:23,787 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ExceptionHandler.handleException(ExceptionHandler.java:65)
+2026-03-11 16:57:23,789 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.jface.window.Window.runEventLoop(Window.java:827)
+2026-03-11 16:57:23,791 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.jface.window.Window.open(Window.java:799)
+2026-03-11 16:57:23,793 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.jface.dialogs.MessageDialog.open(MessageDialog.java:608)
+2026-03-11 16:57:23,796 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.dialogs.InternalErrorDialog.open(InternalErrorDialog.java:85)
+2026-03-11 16:57:23,799 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler.openQuestionDialog(IDEWorkbenchErrorHandler.java:184)
+2026-03-11 16:57:23,802 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler.handleException(IDEWorkbenchErrorHandler.java:143)
+2026-03-11 16:57:23,804 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.IDEWorkbenchErrorHandler.lambda$0(IDEWorkbenchErrorHandler.java:111)
+2026-03-11 16:57:23,806 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.progress.UIJob$1.runInUIThread(UIJob.java:56)
+2026-03-11 16:57:23,807 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.progress.UIJob.lambda$0(UIJob.java:148)
+2026-03-11 16:57:23,810 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.RunnableLock.run(RunnableLock.java:40)
+2026-03-11 16:57:23,812 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Synchronizer.runAsyncMessages(Synchronizer.java:132)
+2026-03-11 16:57:23,814 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.runAsyncMessages(Display.java:4099)
+2026-03-11 16:57:23,816 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.readAndDispatch(Display.java:3715)
+2026-03-11 16:57:23,819 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.showStatusAdapter(WorkbenchErrorHandler.java:102)
+2026-03-11 16:57:23,821 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.statushandlers.WorkbenchErrorHandler.lambda$0(WorkbenchErrorHandler.java:61)
+2026-03-11 16:57:23,823 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.RunnableLock.run(RunnableLock.java:40)
+2026-03-11 16:57:23,825 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Synchronizer.runAsyncMessages(Synchronizer.java:132)
+2026-03-11 16:57:23,826 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.runAsyncMessages(Display.java:4099)
+2026-03-11 16:57:23,828 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.swt.widgets.Display.readAndDispatch(Display.java:3715)
+2026-03-11 16:57:23,831 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.e4.ui.internal.workbench.swt.PartRenderingEngine$5.run(PartRenderingEngine.java:1151)
+2026-03-11 16:57:23,833 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.core.databinding.observable.Realm.runWithDefault(Realm.java:339)
+2026-03-11 16:57:23,836 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.e4.ui.internal.workbench.swt.PartRenderingEngine.run(PartRenderingEngine.java:1042)
+2026-03-11 16:57:23,838 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.e4.ui.internal.workbench.E4Workbench.createAndRunUI(E4Workbench.java:153)
+2026-03-11 16:57:23,840 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.Workbench.lambda$3(Workbench.java:639)
+2026-03-11 16:57:23,842 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.core.databinding.observable.Realm.runWithDefault(Realm.java:339)
+2026-03-11 16:57:23,844 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.Workbench.createAndRunWorkbench(Workbench.java:546)
+2026-03-11 16:57:23,846 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.PlatformUI.createAndRunWorkbench(PlatformUI.java:173)
+2026-03-11 16:57:23,848 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.ui.internal.ide.application.IDEApplication.start(IDEApplication.java:152)
+2026-03-11 16:57:23,850 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.equinox.internal.app.EclipseAppHandle.run(EclipseAppHandle.java:208)
+2026-03-11 16:57:23,853 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.core.runtime.internal.adaptor.EclipseAppLauncher.runApplication(EclipseAppLauncher.java:143)
+2026-03-11 16:57:23,855 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.core.runtime.internal.adaptor.EclipseAppLauncher.start(EclipseAppLauncher.java:109)
+2026-03-11 16:57:23,857 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.core.runtime.adaptor.EclipseStarter.run(EclipseStarter.java:439)
+2026-03-11 16:57:23,859 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.core.runtime.adaptor.EclipseStarter.run(EclipseStarter.java:271)
+2026-03-11 16:57:23,862 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+2026-03-11 16:57:23,864 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+2026-03-11 16:57:23,866 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.equinox.launcher.Main.invokeFramework(Main.java:668)
+2026-03-11 16:57:23,867 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.equinox.launcher.Main.basicRun(Main.java:605)
+2026-03-11 16:57:23,868 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] 	at org.eclipse.equinox.launcher.Main.run(Main.java:1481)
+2026-03-11 16:59:46,980 [INFO] Activator:176 - 
+
+
+2026-03-11 16:59:46,983 [INFO] Activator:177 - !SESSION log4j initialized
+2026-03-11 16:59:52,374 [INFO] LogOutputStream:77 - [STDOUT_REDIRECT] 
+2026-03-11 17:02:28,083 [ERROR] LogOutputStream:75 - [STDERR_REDIRECT] Exception in thread "Worker-22" java.lang.OutOfMemoryError: Java heap space

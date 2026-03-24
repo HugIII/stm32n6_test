@@ -1,0 +1,7 @@
+17:41:16 **** Build of configuration UVCL for project NUCLEO-N657X0-Q_mobilnet ****
+make -j22 all 
+make: *** No rule to make target 'C:/Users/hblayes/STM32CubeIDE/workspace2/STM32N6-GettingStarted-ImageClassification-main/Middlewares/stedgeai-lib/Npu/ll_aton/ll_aton.c', needed by 'll_aton/ll_aton.o'.  Stop.
+"make -j22 all" terminated with exit code 2. Build might be incomplete.
+
+17:41:17 Build Failed. 1 errors, 0 warnings. (took 1s.272ms)
+

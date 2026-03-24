@@ -1,0 +1,10 @@
+10:22:08 **** Incremental Build of configuration UVCL for project NUCLEO-N657X0-lenet ****
+make -j22 all 
+arm-none-eabi-size  NUCLEO-N657X0-lenet.elf 
+   text	   data	    bss	    dec	    hex	filename
+ 884420	    652	  27816	 912888	  dedf8	NUCLEO-N657X0-lenet.elf
+Finished building: default.size.stdout
+ 
+
+10:22:09 Build Finished. 0 errors, 0 warnings. (took 1s.29ms)
+
